@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UNDERFRESH // SIGNAL OVERFLOW</title>
+  </head>
+  <body>
+    <div
+      id="app-shell"
+      class="app-shell"
+      data-theme="underfresh"
+      data-crt="on"
+      data-reduced-motion="off"
+      data-mercy-color="yellow"
+      data-touch-controls="auto"
+    >
+      <a class="skip-link" href="#game-canvas">Skip to game screen</a>
+      <header id="top-bar" class="top-bar" data-testid="top-bar"></header>
+      <main id="game-viewport" class="game-viewport">
+        <div id="stage-frame" class="stage-frame" data-testid="stage-frame">
+          <canvas
+            id="game-canvas"
+            width="640"
+            height="480"
+            role="img"
+            aria-label="Underfresh Signal Overflow 640 by 480 game canvas"
+            tabindex="0"
+          ></canvas>
+          <div id="crt-overlay" class="crt-overlay" aria-hidden="true"></div>
+          <div id="ui-overlay" class="ui-overlay" data-testid="ui-overlay"></div>
+        </div>
+      </main>
+      <div id="touch-controls" class="touch-controls" data-testid="touch-controls" hidden></div>
+      <div
+        id="sr-live-region"
+        class="sr-only"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="dialogue-aria-live"
+      ></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,81 @@
+.crt-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 255, 255, 0) 2px,
+      rgba(0, 0, 0, 0.24) 3px,
+      rgba(0, 0, 0, 0.24) 4px
+    ),
+    radial-gradient(circle at center, transparent 62%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+[data-crt='on'] .crt-overlay {
+  opacity: 1;
+}
+
+[data-crt='off'] .crt-overlay {
+  display: none;
+}
+
+@keyframes fresh-shake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-3px, 2px);
+  }
+  50% {
+    transform: translate(3px, -2px);
+  }
+  75% {
+    transform: translate(-2px, -1px);
+  }
+}
+
+.shake-active {
+  animation: fresh-shake 180ms steps(2) 2;
+}
+
+.censor-glitch {
+  text-shadow:
+    -2px 0 var(--color-neon-cyan),
+    2px 0 var(--color-neon-magenta);
+}
+
+[data-reduced-motion='on'] *,
+[data-reduced-motion='on'] *::before,
+[data-reduced-motion='on'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-reduced-motion='on'] .shake-active {
+  animation: none;
+}
+
+[data-reduced-motion='on'] .censor-glitch {
+  text-shadow: none;
+  background: rgba(255, 230, 0, 0.2);
+  outline: 1px solid var(--color-neon-yellow);
+}
+
+[data-reduced-motion='on'] .crt-overlay {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake-active {
+    animation: none;
+  }
+
+  .censor-glitch {
+    text-shadow: none;
+  }
+}

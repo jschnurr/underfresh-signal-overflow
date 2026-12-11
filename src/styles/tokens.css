@@ -1,0 +1,44 @@
+:root,
+[data-theme='underfresh'] {
+  --color-bg-frame: #0b0714;
+  --color-bg-battle: #000000;
+  --color-border-white: #ffffff;
+  --color-text-primary: #ffffff;
+  --color-neon-cyan: #00f5d4;
+  --color-neon-magenta: #ff3cac;
+  --color-neon-yellow: #ffe600;
+  --color-neon-purple: #8a2be2;
+  --color-neon-mint: #72efdd;
+  --color-soul-red: #ff0000;
+  --color-btn-orange: #ff7f27;
+  --color-accent-primary: var(--color-neon-cyan);
+  --color-accent-secondary: var(--color-neon-magenta);
+  --color-mercy-highlight: #ffff00;
+}
+
+[data-mercy-color='pink'] {
+  --color-mercy-highlight: #ff69b4;
+}
+
+[data-theme='porch'] {
+  --color-bg-frame: #1f140d;
+  --color-porch-amber: #ffb347;
+  --color-porch-glow: #ffbe76;
+  --color-porch-cream: #fff8e7;
+  --color-porch-cedar: #5a3921;
+  --color-porch-sage: #6ab04c;
+  --color-accent-primary: #ffb347;
+  --color-accent-secondary: #ffbe76;
+}
+
+[data-theme='antivoid'] {
+  --color-bg-frame: #161822;
+  --color-accent-primary: #4d79ff;
+  --color-accent-secondary: #ff3355;
+}
+
+[data-theme='true-fresh'] {
+  --color-bg-frame: #08020d;
+  --color-accent-primary: #b829ff;
+  --color-accent-secondary: #ff1e56;
+}

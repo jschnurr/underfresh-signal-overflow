@@ -1,0 +1,42 @@
+export {
+  LOOKAHEAD_INTERVAL_MS,
+  MIXTAPE_PATTERNS,
+  MixtapeSequencer,
+  SCHEDULE_AHEAD_SEC,
+  getAllTrackMetadata,
+  getTrackMetadata,
+} from './MixtapeSequencer.js';
+export { SfxSynth } from './SfxSynth.js';
+export { VoiceBlipSynth } from './VoiceBlips.js';
+export { WebAudioEngine } from './WebAudioEngine.js';
+export {
+  DEFAULT_AUDIO_SETTINGS,
+  MAX_FREQ_HZ,
+  MIN_EXP_GAIN,
+  MIN_FREQ_HZ,
+  type AnalyserNodeLike,
+  type AudioBufferLike,
+  type AudioBufferSourceNodeLike,
+  type AudioContextLike,
+  type AudioNodeLike,
+  type AudioParamLike,
+  type AudioScheduledSourceNodeLike,
+  type AudioTrackPattern,
+  type BiquadFilterNodeLike,
+  type ChordVoicing,
+  type DrumHitKind,
+  type DynamicsCompressorNodeLike,
+  type FilterKind,
+  type GainNodeLike,
+  type MelodyNote,
+  type OscillatorNodeLike,
+  type OscillatorWave,
+  type WebAudioEngineOptions,
+  clampFreqHz,
+  clampGain,
+  createNoiseBuffer,
+  rampAudioParamExpSafe,
+  rampAudioParamLinearSafe,
+  sanitizeAudioSettings,
+  setAudioParamSafe,
+} from './types.js';
