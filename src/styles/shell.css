@@ -97,6 +97,11 @@ button:focus-visible,
   color: var(--color-neon-cyan);
 }
 
+[hidden],
+.touch-controls[hidden] {
+  display: none !important;
+}
+
 .touch-controls {
   display: flex;
   width: 100%;
@@ -110,10 +115,38 @@ button:focus-visible,
   .app-shell {
     justify-content: flex-start;
     padding: 0.5rem;
+    gap: 0.5rem;
   }
 
   .stage-frame {
+    aspect-ratio: auto;
+    display: flex;
+    flex-direction: column;
     width: 100%;
+    overflow: visible;
+  }
+
+  #game-canvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    flex-shrink: 0;
+  }
+
+  .crt-overlay {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  .ui-overlay {
+    position: static;
+    width: 100%;
+    pointer-events: auto;
   }
 
   .m1-title-banner {

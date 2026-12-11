@@ -113,6 +113,7 @@ export async function assertLastSfxId(page: Page, expectedSfxId: SfxId): Promise
   await expect
     .poll(async () => (await getFreshState(page)).audio.lastSfxId, {
       timeout: 5_000,
+      intervals: [16, 25, 40],
       message: `Expected audio.lastSfxId to record ${expectedSfxId}`,
     })
     .toBe(expectedSfxId);

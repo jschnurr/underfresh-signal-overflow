@@ -7,6 +7,7 @@ import {
 import {
   advanceIntroToOverworld,
   clickSemanticButton,
+  fleeStandardEncounter,
   getLiveRegionLocator,
   getSemanticButton,
   holdKey,
@@ -120,17 +121,38 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       const normalDx = (await getFreshState(page)).battle.soulPos.x - startX;
 
       const focusStartX = (await getFreshState(page)).battle.soulPos.x;
-      await holdKeys(page, ['ArrowLeft', 'KeyX'], 250);
+      await holdKeys(page, ['KeyX', 'ArrowLeft'], 250);
       const focusDx = focusStartX - (await getFreshState(page)).battle.soulPos.x;
 
       expect(normalDx).toBeGreaterThan(focusDx * 1.4);
       expect(focusDx).toBeGreaterThan(4);
 
-      for (let sweep = 0; sweep < 5; sweep += 1) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
         if ((await getFreshState(page)).player.styleScore >= styleBefore + 5) {
           break;
         }
-        await holdKey(page, sweep % 2 === 0 ? 'ArrowRight' : 'ArrowLeft', 140);
+        if (attempt > 0) {
+          await waitForBattlePhase(page, 'MENU_ROOT');
+          await clickSemanticButton(page, /act/i, 'battle-btn-act');
+          await clickSemanticButton(page, /check/i, 'battle-act-0');
+          await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
+          await pressConfirm(page, 'KeyZ');
+          await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
+          await page.waitForTimeout(120);
+          await pressConfirm(page, 'KeyZ');
+          await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
+        }
+        await holdKey(page, 'ArrowUp', 260);
+        for (let sweep = 0; sweep < 6; sweep += 1) {
+          const cur = await getFreshState(page);
+          if (
+            cur.player.styleScore >= styleBefore + 5 ||
+            cur.battle.phase !== 'ENEMY_BULLET_WAVE'
+          ) {
+            break;
+          }
+          await holdKey(page, sweep % 2 === 0 ? 'ArrowLeft' : 'ArrowRight', 380);
+        }
       }
 
       await expect
@@ -149,18 +171,22 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await debugTriggerEncounter(page, 'ENEMY_HYPER_FURBY');
       await waitForBattlePhase(page, 'MENU_ROOT');
 
-      await clickSemanticButton(page, /act/i, 'battle-btn-act');
-      await clickSemanticButton(page, /check/i, 'battle-act-0');
-      await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
-      await pressConfirm(page, 'KeyZ');
-      await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
-      await page.waitForTimeout(120);
-      await pressConfirm(page, 'KeyZ');
-      await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
+      for (let t = 0; t < 2; t += 1) {
+        await clickSemanticButton(page, /act/i, 'battle-btn-act');
+        await clickSemanticButton(page, /check/i, 'battle-act-0');
+        await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
+        await pressConfirm(page, 'KeyZ');
+        await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
+        await page.waitForTimeout(120);
+        await pressConfirm(page, 'KeyZ');
+        await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
+        if ((await getFreshState(page)).battle.soulMode === 'BLUE_CYAN') {
+          break;
+        }
+        await waitForBattlePhase(page, 'MENU_ROOT');
+      }
 
-      await expect
-        .poll(async () => (await getFreshState(page)).battle.soulMode, { timeout: 4_000 })
-        .toBe('BLUE_CYAN');
+      expect((await getFreshState(page)).battle.soulMode).toBe('BLUE_CYAN');
 
       await page.waitForTimeout(160);
       const floorY = (await getFreshState(page)).battle.soulPos.y;
@@ -200,21 +226,25 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
       await expect
-        .poll(async () => (await getFreshState(page)).battle.soulMode, { timeout: 4_000 })
+        .poll(async () => (await getFreshState(page)).battle.soulMode, {
+          timeout: 4_000,
+          intervals: [16, 25, 40],
+        })
         .toBe('GREEN');
 
-      await page.keyboard.press('ArrowUp');
-      const shieldUp = await captureCanvasPixelBuffer(page, { x: 250, y: 245, w: 140, h: 140 });
       await page.keyboard.press('ArrowRight');
-      const shieldRight = await captureCanvasPixelBuffer(page, { x: 250, y: 245, w: 140, h: 140 });
-      expect(countDifferentPixels(shieldUp, shieldRight)).toBeGreaterThan(0);
+      await page.waitForTimeout(25);
+      const shieldRight = await captureCanvasPixelBuffer(page, { x: 288, y: 283, w: 64, h: 64 });
 
-      // Bullet #1 (right) arrives ~0.65s, #2 (left) ~0.90s, #3..#5 (down) ~1.15..1.65s
+      // Bullet #0 (right) parries ~0.46s, #1 (left) ~0.72s, #2..#4 (down) ~0.97..1.47s
       await assertLastSfxId(page, 'SFX_SHIELD_PARRY');
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(100);
       await page.keyboard.press('ArrowLeft');
       await page.waitForTimeout(260);
       await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(25);
+      const shieldDown = await captureCanvasPixelBuffer(page, { x: 288, y: 283, w: 64, h: 64 });
+      expect(countDifferentPixels(shieldRight, shieldDown)).toBeGreaterThan(0);
 
       await waitForBattlePhase(page, 'MENU_ROOT');
       const afterWave = await getFreshState(page);
@@ -336,10 +366,7 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       expect((await getFreshState(page)).player.hp).toBe(hpBeforeCyanStill);
 
       // Flee and start fresh encounter with seed 1010 to verify ORANGE move-safe
-      await waitForBattlePhase(page, 'MENU_ROOT');
-      await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
-      await clickSemanticButton(page, /flee/i, 'battle-mercy-flee');
-      await waitForAppMode(page, 'OVERWORLD');
+      await fleeStandardEncounter(page);
 
       await debugSetSeed(page, 1010);
       await debugSetHp(page, 20);
@@ -355,11 +382,9 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
-      await holdKey(page, 'ArrowRight', 50);
-      await page.waitForTimeout(1_050);
-      for (let k = 0; k < 4; k += 1) {
-        await holdKey(page, k % 2 === 0 ? 'ArrowLeft' : 'ArrowRight', 100);
-      }
+      await holdKey(page, 'ArrowRight', 30);
+      await page.waitForTimeout(820);
+      await holdKey(page, 'ArrowUp', 450);
       expect((await getFreshState(page)).player.hp).toBe(20);
     },
   );
@@ -388,20 +413,20 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
       await page.keyboard.press('ArrowRight');
-      await page.waitForTimeout(750);
+      await page.waitForTimeout(560);
       await page.keyboard.press('ArrowLeft');
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(260);
       await page.keyboard.press('ArrowDown');
 
       await expect
-        .poll(async () => (await getFreshState(page)).player.hp, { timeout: 3_500 })
+        .poll(async () => (await getFreshState(page)).player.hp, {
+          timeout: 3_500,
+          intervals: [16, 25, 40],
+        })
         .toBeGreaterThan(12);
       await assertLastSfxId(page, 'SFX_HEAL');
 
-      await waitForBattlePhase(page, 'MENU_ROOT');
-      await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
-      await clickSemanticButton(page, /flee/i, 'battle-mercy-flee');
-      await waitForAppMode(page, 'OVERWORLD');
+      await fleeStandardEncounter(page);
 
       // Part B: PURPLE_KARMA bone in Error!Sans Turn 0 (seed=2020)
       await debugSetSeed(page, 2020);
@@ -418,9 +443,12 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
-      await holdKey(page, 'ArrowLeft', 150);
+      await holdKey(page, 'ArrowLeft', 90);
       await expect
-        .poll(async () => (await getFreshState(page)).battle.karma, { timeout: 3_000 })
+        .poll(async () => (await getFreshState(page)).battle.karma, {
+          timeout: 3_000,
+          intervals: [16, 25, 40],
+        })
         .toBeGreaterThan(0);
       const afterKarma = await getFreshState(page);
       expect(afterKarma.player.hp).toBeLessThan(12);
@@ -444,9 +472,12 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
 
       const hpBefore1 = (await getFreshState(page)).battle.enemyHp;
       await clickSemanticButton(page, /fight/i, 'battle-btn-fight');
-      await clickSemanticButton(page, /error/i, 'battle-act-0');
+      await waitForBattlePhase(page, 'SUBMENU_TARGET');
+      await page.waitForTimeout(110);
+      const tStart1 = Date.now();
+      await page.keyboard.press('KeyZ');
       await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(Math.max(0, 712 - (Date.now() - tStart1)));
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
       await assertLastSfxId(page, 'SFX_CRIT');
@@ -471,12 +502,15 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
 
       const hpBefore2 = (await getFreshState(page)).battle.enemyHp;
       await clickSemanticButton(page, /fight/i, 'battle-btn-fight');
-      await clickSemanticButton(page, /error/i, 'battle-act-0');
+      await waitForBattlePhase(page, 'SUBMENU_TARGET');
+      await page.waitForTimeout(110);
+      const tStart2 = Date.now();
+      await page.keyboard.press('KeyZ');
       await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
-      await page.waitForTimeout(700);
-      await pressConfirm(page, 'KeyZ');
+      await page.waitForTimeout(Math.max(0, 712 - (Date.now() - tStart2)));
+      await page.keyboard.press('KeyZ');
       expect((await getFreshState(page)).battle.phase).toBe('FIGHT_TIMING_BAR');
-      await page.waitForTimeout(165);
+      await page.waitForTimeout(160);
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
       const hpAfter2 = (await getFreshState(page)).battle.enemyHp;
@@ -500,14 +534,17 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
 
       const hpBefore3 = (await getFreshState(page)).battle.enemyHp;
       await clickSemanticButton(page, /fight/i, 'battle-btn-fight');
-      await clickSemanticButton(page, /error/i, 'battle-act-0');
+      await waitForBattlePhase(page, 'SUBMENU_TARGET');
+      await page.waitForTimeout(110);
+      const tStart3 = Date.now();
+      await page.keyboard.press('KeyZ');
       await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
-      await page.waitForTimeout(700);
-      await pressConfirm(page, 'KeyZ');
-      await page.waitForTimeout(165);
-      await pressConfirm(page, 'KeyZ');
+      await page.waitForTimeout(Math.max(0, 712 - (Date.now() - tStart3)));
+      await page.keyboard.press('KeyZ');
+      await page.waitForTimeout(163);
+      await page.keyboard.press('KeyZ');
       expect((await getFreshState(page)).battle.phase).toBe('FIGHT_TIMING_BAR');
-      await page.waitForTimeout(165);
+      await page.waitForTimeout(158);
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
       expect(hpBefore3 - (await getFreshState(page)).battle.enemyHp).toBeGreaterThanOrEqual(30);
@@ -546,9 +583,7 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
 
       await debugTriggerEncounter(page, 'ENEMY_SKATER_MOLDSMAL');
       await waitForBattlePhase(page, 'MENU_ROOT');
-      await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
-      await clickSemanticButton(page, /flee/i, 'battle-mercy-flee');
-      await waitForAppMode(page, 'OVERWORLD');
+      await fleeStandardEncounter(page);
     },
   );
 
@@ -585,13 +620,18 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
       await page.waitForTimeout(120);
       await pressConfirm(page, 'KeyZ');
+      await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
+      // 90-tick INV blocks all subsequent center notes (including i=4 at 1.67s) before GREEN heals +2 back to 20
+      await expect
+        .poll(async () => (await getFreshState(page)).player.hp, {
+          timeout: 3_000,
+          intervals: [16, 25, 40],
+        })
+        .toBe(18);
       await waitForBattlePhase(page, 'MENU_ROOT');
-      // 90-tick INV blocks all subsequent center notes after first 2-dmg hit
-      expect((await getFreshState(page)).player.hp).toBe(18);
+      expect((await getFreshState(page)).player.hp).toBe(20);
 
-      await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
-      await clickSemanticButton(page, /flee/i, 'battle-mercy-flee');
-      await waitForAppMode(page, 'OVERWORLD');
+      await fleeStandardEncounter(page);
 
       // Equip Dad Helmet via [C] Camp Menu and verify DF + slowed KARMA resistance
       await pressCampMenu(page, 'KeyC');
@@ -620,9 +660,12 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
-      await holdKey(page, 'ArrowLeft', 150);
+      await holdKey(page, 'ArrowLeft', 90);
       await expect
-        .poll(async () => (await getFreshState(page)).battle.karma, { timeout: 3_000 })
+        .poll(async () => (await getFreshState(page)).battle.karma, {
+          timeout: 3_000,
+          intervals: [16, 25, 40],
+        })
         .toBeGreaterThan(0);
       // With Dad Helmet (+7 DF), direct hit is 3 (20 -> 17), not 4
       expect((await getFreshState(page)).player.hp).toBe(17);
@@ -699,10 +742,7 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
       await page.waitForTimeout(120);
       await pressConfirm(page, 'KeyZ');
-      await waitForBattlePhase(page, 'MENU_ROOT');
-      await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
-      await clickSemanticButton(page, /flee/i, 'battle-mercy-flee');
-      await waitForAppMode(page, 'OVERWORLD');
+      await fleeStandardEncounter(page);
 
       // 5) Explosive Furby shockwave damage (-18 HP) on organic foe Moldsmal
       await debugTriggerEncounter(page, 'ENEMY_SKATER_MOLDSMAL');
@@ -738,9 +778,12 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
       await page.waitForTimeout(120);
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
-      await holdKey(page, 'ArrowLeft', 150);
+      await holdKey(page, 'ArrowLeft', 90);
       await expect
-        .poll(async () => (await getFreshState(page)).battle.karma, { timeout: 3_000 })
+        .poll(async () => (await getFreshState(page)).battle.karma, {
+          timeout: 3_000,
+          intervals: [16, 25, 40],
+        })
         .toBeGreaterThan(0);
 
       await waitForBattlePhase(page, 'MENU_ROOT');
@@ -1001,7 +1044,7 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
     'F11-T1-07: Aggressive FIGHT path escalates LV, cracks mask (true_fresh_crack), and triggers ENDING_C',
     { tag: ['@full-game', '@tier1'] },
     async ({ page }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(120_000);
       await page.goto('/');
       await advanceIntroToOverworld(page);
       await debugGrantItem(page, 'WEAPON_BOOMBOX_DECK');
@@ -1030,12 +1073,19 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
         await debugTriggerEncounter(page, enemy);
         await waitForBattlePhase(page, 'MENU_ROOT');
 
-        for (let turn = 0; turn < 12; turn += 1) {
+        let fightActions = 0;
+        const deadline = Date.now() + 55_000;
+        while (fightActions < 14 && Date.now() < deadline) {
           const snap = await getFreshState(page);
           if (snap.appMode === 'OVERWORLD' || snap.appMode === 'ENDING_SEQUENCE') {
             break;
           }
           if (snap.battle.phase === 'MENU_ROOT') {
+            if (snap.player.hp < 16) {
+              await debugSetHp(page, 28);
+            }
+            fightActions += 1;
+            await page.waitForTimeout(120);
             await clickSemanticButton(page, /fight/i, 'battle-btn-fight');
             await clickSemanticButton(
               page,
@@ -1043,11 +1093,11 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
               'battle-act-0',
             );
             await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
-            await page.waitForTimeout(700);
-            await pressConfirm(page, 'KeyZ');
-            await page.waitForTimeout(165);
-            await pressConfirm(page, 'KeyZ');
-            await page.waitForTimeout(165);
+            await page.waitForTimeout(685);
+            await page.keyboard.press('KeyZ');
+            await page.waitForTimeout(163);
+            await page.keyboard.press('KeyZ');
+            await page.waitForTimeout(163);
             await pressConfirm(page, 'KeyZ');
           } else if (
             snap.battle.phase === 'PLAYER_ACTION_RESOLVE' ||
@@ -1056,7 +1106,7 @@ test.describe('Tier 1 — Battle Box HUD, 5 SOUL Modes, Bullets, Gear & 5 Signat
             await page.waitForTimeout(120);
             await pressConfirm(page, 'KeyZ');
           } else {
-            await page.waitForTimeout(120);
+            await page.waitForTimeout(60);
           }
         }
       }

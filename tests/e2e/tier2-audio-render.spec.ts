@@ -21,6 +21,7 @@ import {
   getDialogueTextLocator,
   getLiveRegionLocator,
   getMixtapeDeckLocator,
+  getSemanticButton,
   holdKey,
   pressBoombox,
   pressCancel,
@@ -54,7 +55,9 @@ test.describe('Tier 2 — Audio DSP, Canvas 2D Renderer & Typewriter Boundaries'
       await page.goto('/');
       await waitForAppMode(page, 'TITLE_SCREEN');
 
-      await page.locator('#game-canvas').hover();
+      const newGameBtn = getSemanticButton(page, /new game/i, 'btn-new-game').first();
+      await newGameBtn.hover();
+      await newGameBtn.focus();
       await page.waitForTimeout(200);
       expect((await getFreshState(page)).audio.unlocked).toBe(false);
 
@@ -112,7 +115,7 @@ test.describe('Tier 2 — Audio DSP, Canvas 2D Renderer & Typewriter Boundaries'
       const lockedBtn = page.getByTestId('tape-TAPE_06_MEGALORADICAL');
       await expect(lockedBtn).toBeVisible();
       await expect(lockedBtn).toHaveAttribute('aria-disabled', 'true');
-      await lockedBtn.click();
+      await lockedBtn.click({ force: true });
       await assertLastSfxId(page, 'SFX_TAPE_LOCKED');
       await assertTrackId(page, 'TAPE_01_RADICAL_CHILL');
     },

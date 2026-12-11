@@ -232,7 +232,7 @@ test.describe('Tier 1 — Deep-Cut Dad ("Pops") Porch Hangout, 18 Jokes, Visit 1
     'F14-T1-06: Endings ENDING_A, ENDING_B, and ENDING_C resolve distinctly and append to fresh_rpg_meta_v1',
     { tag: ['@full-game', '@tier1'] },
     async ({ page }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(120_000);
 
       // 1) Resolve ENDING_A (Pacifist)
       await page.goto('/');
@@ -313,21 +313,27 @@ test.describe('Tier 1 — Deep-Cut Dad ("Pops") Porch Hangout, 18 Jokes, Visit 1
       await debugTriggerEncounter(page, 'ENEMY_TRUE_FRESH');
       await waitForBattlePhase(page, 'MENU_ROOT');
 
-      for (let turn = 0; turn < 12; turn += 1) {
+      let fightActions = 0;
+      const climaxDeadline = Date.now() + 55_000;
+      while (fightActions < 14 && Date.now() < climaxDeadline) {
         const snap = await getFreshState(page);
         if (snap.appMode === 'ENDING_SEQUENCE') {
           break;
         }
         if (snap.battle.phase === 'MENU_ROOT') {
+          fightActions += 1;
           await debugSetHp(page, 28);
+          await page.waitForTimeout(120);
           await clickSemanticButton(page, /fight/i, 'battle-btn-fight');
           await clickSemanticButton(page, /true!fresh|mirror/i, 'battle-act-0');
           await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
-          await page.waitForTimeout(700);
+          await page.waitForTimeout(580);
+          await page.keyboard.press('KeyZ');
+          await page.waitForTimeout(145);
+          await page.keyboard.press('KeyZ');
+          await page.waitForTimeout(145);
           await pressConfirm(page, 'KeyZ');
-          await page.waitForTimeout(165);
-          await pressConfirm(page, 'KeyZ');
-          await page.waitForTimeout(165);
+        } else if (snap.battle.phase === 'FIGHT_TIMING_BAR') {
           await pressConfirm(page, 'KeyZ');
         } else if (
           snap.battle.phase === 'PLAYER_ACTION_RESOLVE' ||

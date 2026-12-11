@@ -115,8 +115,8 @@ test.describe('Tier 2 — Overworld, Skateboard Physics & Deep-Cut Discovery Bou
       await advanceIntroToOverworld(page);
       await waitForRoom(page, 'ROOM_FRESH_CRIB');
 
-      await holdKey(page, 'ArrowLeft', 1800);
-      await holdKey(page, 'ArrowUp', 1800);
+      await holdKey(page, 'ArrowLeft', 2400);
+      await holdKey(page, 'ArrowUp', 2000);
 
       const clamped = (await getFreshState(page)).player;
       expect(Number.isFinite(clamped.x)).toBe(true);
@@ -160,8 +160,8 @@ test.describe('Tier 2 — Overworld, Skateboard Physics & Deep-Cut Discovery Bou
       await page.keyboard.down('ArrowRight');
       await pressTrick(page);
       for (let i = 0; i < 4; i += 1) {
-        await page.waitForTimeout(45);
-        await pressTrick(page);
+        await page.waitForTimeout(35);
+        await page.keyboard.press('Space');
       }
       await page.keyboard.up('ArrowRight');
 

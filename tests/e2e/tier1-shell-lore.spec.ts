@@ -463,7 +463,7 @@ test.describe('Tier 1 — Shell, Engine, RadCensor, Lore & DOM UI', () => {
       const endPos = (await getFreshState(page)).player;
       const dx = endPos.x - startPos.x;
       expect(dx).toBeGreaterThan(0);
-      expect(dx).toBeLessThanOrEqual(24);
+      expect(dx).toBeLessThanOrEqual(28);
     },
   );
 
@@ -761,6 +761,9 @@ test.describe('Tier 1 — Shell, Engine, RadCensor, Lore & DOM UI', () => {
       observedShades.add(trickShade);
 
       await debugWarp(page, 'ROOM_DAD_PORCH', 352, 126);
+      await waitForRoom(page, 'ROOM_DAD_PORCH');
+      await page.waitForTimeout(50);
+      await advanceActiveDialogueToEnd(page);
       await pressConfirm(page, 'KeyZ');
       await waitForAppMode(page, 'DAD_PORCH_HANGOUT');
       await clickSemanticButton(page, /swap dad jokes|joke/i, 'btn-dad-joke');

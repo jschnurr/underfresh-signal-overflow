@@ -211,6 +211,19 @@ test.describe('Tier 3 — Cross-Feature Pairwise Matrix (16 Pairs)', () => {
       await debugTriggerEncounter(page, 'ENEMY_ERROR_SANS');
       await waitForBattlePhase(page, 'MENU_ROOT');
 
+      // Turn 0: dodge right (x = 380) cleanly through initial RED wave
+      await clickSemanticButton(page, /act/i, 'battle-btn-act');
+      await clickSemanticButton(page, /check/i, 'battle-act-0');
+      await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
+      await pressConfirm(page, 'KeyZ');
+      await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
+      await page.waitForTimeout(120);
+      await pressConfirm(page, 'KeyZ');
+      await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
+      await holdKey(page, 'ArrowRight', 500);
+      await waitForBattlePhase(page, 'MENU_ROOT');
+
+      // Turn 1 (PURPLE): wait safely on center track at x=440, then step onto top track to catch late i=4 PURPLE_KARMA (t=2.76s)
       await clickSemanticButton(page, /act/i, 'battle-btn-act');
       await clickSemanticButton(page, /check/i, 'battle-act-0');
       await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
@@ -220,9 +233,14 @@ test.describe('Tier 3 — Cross-Feature Pairwise Matrix (16 Pairs)', () => {
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
-      await holdKey(page, 'ArrowLeft', 150);
+      await holdKey(page, 'ArrowRight', 1000);
+      await page.waitForTimeout(1400);
+      await page.keyboard.press('ArrowUp');
       await expect
-        .poll(async () => (await getFreshState(page)).battle.karma, { timeout: 3_000 })
+        .poll(async () => (await getFreshState(page)).battle.karma, {
+          timeout: 3_000,
+          intervals: [16, 25, 40],
+        })
         .toBeGreaterThan(0);
       // Dad Helmet (+7 DF) reduces direct hit from 4 to 3 (16 -> 13)
       expect((await getFreshState(page)).player.hp).toBe(13);
@@ -409,16 +427,16 @@ test.describe('Tier 3 — Cross-Feature Pairwise Matrix (16 Pairs)', () => {
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
       const baseStartX = (await getFreshState(page)).battle.soulPos.x;
-      await holdKeys(page, ['ArrowRight', 'KeyX'], 240);
+      await holdKeys(page, ['KeyX', 'ArrowRight'], 240);
       const baseFocusDx = (await getFreshState(page)).battle.soulPos.x - baseStartX;
       await waitForBattlePhase(page, 'MENU_ROOT');
 
-      // Turn 1 with ITEM_NEON_FIZZ (+20% SOUL speed + CYAN/ORANGE bullets)
-      await debugSetHp(page, 6);
+      // Turn 1 with ITEM_NEON_FIZZ (+14 HP heal & +20% SOUL speed + CYAN/ORANGE bullets)
+      await debugSetHp(page, 4);
       await clickSemanticButton(page, /item/i, 'battle-btn-item');
       await clickSemanticButton(page, /Neon Fizz/i, 'item-ITEM_NEON_FIZZ');
       await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
-      expect((await getFreshState(page)).player.hp).toBe(14);
+      expect((await getFreshState(page)).player.hp).toBe(18);
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
       await page.waitForTimeout(120);
@@ -426,7 +444,7 @@ test.describe('Tier 3 — Cross-Feature Pairwise Matrix (16 Pairs)', () => {
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
       const buffStartX = (await getFreshState(page)).battle.soulPos.x;
-      await holdKeys(page, ['ArrowRight', 'KeyX'], 240);
+      await holdKeys(page, ['KeyX', 'ArrowRight'], 240);
       const buffFocusDx = (await getFreshState(page)).battle.soulPos.x - buffStartX;
       expect(buffFocusDx).toBeGreaterThan(baseFocusDx);
     },

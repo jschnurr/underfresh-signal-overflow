@@ -218,9 +218,14 @@ export async function waitForBattlePhase(
   await expect
     .poll(async () => (await getFreshState(page)).battle.phase, {
       timeout,
+      intervals: [16, 25, 40],
       message: `Expected battle.phase to reach ${expectedPhase}`,
     })
     .toBe(expectedPhase);
+
+  if (expectedPhase === 'MENU_ROOT') {
+    await page.waitForTimeout(115);
+  }
 
   return getFreshState(page);
 }

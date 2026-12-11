@@ -259,10 +259,21 @@ test.describe('Tier 2 — Shell, Engine, RadCensor, Lore & DOM Boundaries', () =
       await pressCampMenu(page, 'KeyC');
       await waitForAppMode(page, 'CAMP_MENU');
 
-      await pressCampMenu(page, 'Tab');
+      // Non-closing overlay shortcut [M] must not stack inside CAMP_MENU and movement remains frozen
       await pressBoombox(page);
+      await holdKey(page, 'ArrowRight', 200);
+      expect((await getFreshState(page)).appMode).toBe('CAMP_MENU');
+      expect((await getFreshState(page)).player.x).toBe(startPos.x);
+      expect((await getFreshState(page)).player.y).toBe(startPos.y);
+      expect(await page.getByRole('dialog').count()).toBeLessThanOrEqual(1);
+
+      // [Esc] closes CAMP_MENU, then [M] opens MIXTAPE_DECK while [Tab]/[C] remain guarded
       await pressPause(page);
-      await holdKey(page, 'ArrowRight', 250);
+      await waitForAppMode(page, 'OVERWORLD');
+      await pressBoombox(page);
+      await pressCampMenu(page, 'Tab');
+      await pressCampMenu(page, 'KeyC');
+      await holdKey(page, 'ArrowRight', 200);
 
       const duringModal = await getFreshState(page);
       expect(duringModal.player.x).toBe(startPos.x);
@@ -270,6 +281,9 @@ test.describe('Tier 2 — Shell, Engine, RadCensor, Lore & DOM Boundaries', () =
 
       const openDialogs = await page.getByRole('dialog').count();
       expect(openDialogs).toBeLessThanOrEqual(1);
+
+      await pressPause(page);
+      await waitForAppMode(page, 'OVERWORLD');
     },
   );
 

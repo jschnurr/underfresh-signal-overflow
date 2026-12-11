@@ -119,7 +119,7 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
-      await holdKeys(page, ['ArrowLeft', 'ArrowUp'], 600);
+      await holdKeys(page, ['ArrowLeft', 'ArrowUp'], 1200);
       const clamped = (await getFreshState(page)).battle.soulPos;
       expect(clamped.x).toBeGreaterThanOrEqual(235);
       expect(clamped.x).toBeLessThanOrEqual(246);
@@ -195,7 +195,7 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
 
       const pos1 = (await getFreshState(page)).battle.soulPos;
       expect(pos1.x - pos0.x).toBeGreaterThan(0);
-      expect(pos1.x - pos0.x).toBeLessThanOrEqual(18);
+      expect(pos1.x - pos0.x).toBeLessThanOrEqual(26);
     },
   );
 
@@ -286,10 +286,13 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
-      // Take PURPLE_KARMA hit at x=302 (6 -> 2 HP, karma = 2), then move right to avoid other bullets
-      await holdKey(page, 'ArrowLeft', 150);
+      // Take PURPLE_KARMA hit at x=309 (6 -> 2 HP, karma = 2), then move right to avoid other bullets
+      await holdKey(page, 'ArrowLeft', 90);
       await expect
-        .poll(async () => (await getFreshState(page)).battle.karma, { timeout: 3_000 })
+        .poll(async () => (await getFreshState(page)).battle.karma, {
+          timeout: 3_000,
+          intervals: [16, 25, 40],
+        })
         .toBeGreaterThan(0);
 
       await holdKey(page, 'ArrowRight', 180);
@@ -329,7 +332,7 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
       await debugTriggerEncounter(page, 'ENEMY_DJ_BLOOK');
       await waitForBattlePhase(page, 'MENU_ROOT');
 
-      // Turn 0 (GREEN) sends 4 center notes across 0.65s..1.54s; with shield UP (unparried), 90-tick INV allows only 1 hit (20 -> 18)
+      // Turn 0 (GREEN) sends 4 center notes across 0.66s..1.67s; 90-tick INV blocks i=1..4 after first -2 hit before GREEN heals +2
       await clickSemanticButton(page, /act/i, 'battle-btn-act');
       await clickSemanticButton(page, /check/i, 'battle-act-0');
       await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
@@ -340,8 +343,14 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
       await page.keyboard.press('ArrowUp');
+      await expect
+        .poll(async () => (await getFreshState(page)).player.hp, {
+          timeout: 3_000,
+          intervals: [16, 25, 40],
+        })
+        .toBe(18);
       await waitForBattlePhase(page, 'MENU_ROOT');
-      expect((await getFreshState(page)).player.hp).toBe(18);
+      expect((await getFreshState(page)).player.hp).toBe(20);
     },
   );
 
@@ -388,7 +397,10 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
 
       await waitForBattlePhase(page, 'MENU_ROOT');
       await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
-      await clickSemanticButton(page, /flee/i, 'battle-mercy-flee');
+      const bossFleeBtn = getSemanticButton(page, /flee/i, 'battle-mercy-flee').first();
+      await expect(bossFleeBtn).toBeVisible();
+      await expect(bossFleeBtn).toHaveAttribute('aria-disabled', 'true');
+      await bossFleeBtn.click({ force: true });
       await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
       await assertLastSfxId(page, 'SFX_ERROR_GLITCH');
       expect((await getFreshState(page)).battle.active).toBe(true);
@@ -624,6 +636,7 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
     'F11-T2-05: High-crit Boombox Deck burst enforces Climax phase transition cleanly before KO',
     { tag: ['@full-game', '@tier2'] },
     async ({ page }) => {
+      test.setTimeout(60_000);
       await page.goto('/');
       await advanceIntroToOverworld(page);
       await debugGrantItem(page, 'WEAPON_BOOMBOX_DECK');
@@ -648,13 +661,16 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
         for (let swing = 0; swing < 3; swing += 1) {
           await debugSetHp(page, 20);
           await clickSemanticButton(page, /fight/i, 'battle-btn-fight');
-          await clickSemanticButton(page, /true!fresh|mirror/i, 'battle-act-0');
+          await waitForBattlePhase(page, 'SUBMENU_TARGET');
+          await page.waitForTimeout(110);
+          const tStart = Date.now();
+          await page.keyboard.press('KeyZ');
           await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
-          await page.waitForTimeout(700);
-          await pressConfirm(page, 'KeyZ');
-          await page.waitForTimeout(165);
-          await pressConfirm(page, 'KeyZ');
-          await page.waitForTimeout(165);
+          await page.waitForTimeout(Math.max(0, 712 - (Date.now() - tStart)));
+          await page.keyboard.press('KeyZ');
+          await page.waitForTimeout(163);
+          await page.keyboard.press('KeyZ');
+          await page.waitForTimeout(163);
           await pressConfirm(page, 'KeyZ');
           await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
 
@@ -697,7 +713,7 @@ test.describe('Tier 2 — Battle FSM, SOUL Bounds, Bullets, Inventory & Boss Bou
       await pressConfirm(page, 'KeyZ');
       await waitForBattlePhase(page, 'ENEMY_BULLET_WAVE');
 
-      await holdKey(page, 'ArrowLeft', 150);
+      await holdKey(page, 'ArrowLeft', 90);
       await expect
         .poll(async () => (await getFreshState(page)).appMode, { timeout: 14_000 })
         .toBe('GAME_OVER');

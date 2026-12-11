@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { getFreshState } from './state.js';
+import { getFreshState, waitForAppMode, waitForBattlePhase } from './state.js';
 import type { Direction, RoomId, SettingsData } from './types.js';
 
 export function getAppShellLocator(page: Page): Locator {
@@ -34,7 +34,7 @@ export function getDialogueBoxLocator(page: Page): Locator {
 }
 
 export function getDialogueTextLocator(page: Page): Locator {
-  return page.getByTestId('dialogue-text').or(getDialogueBoxLocator(page));
+  return page.getByTestId('dialogue-text');
 }
 
 export function getSettingsDialogLocator(page: Page): Locator {
@@ -97,32 +97,52 @@ export async function tapSemanticButton(
   await button.tap();
 }
 
+async function waitRenderedFrames(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
 export async function pressConfirm(page: Page, key: 'Enter' | 'KeyZ' = 'KeyZ'): Promise<void> {
   await page.keyboard.press(key);
+  await waitRenderedFrames(page);
 }
 
 export async function pressCancel(page: Page, key: 'KeyX' | 'ShiftLeft' = 'KeyX'): Promise<void> {
   await page.keyboard.press(key);
+  await waitRenderedFrames(page);
 }
 
 export async function pressCampMenu(page: Page, key: 'KeyC' | 'Tab' = 'KeyC'): Promise<void> {
   await page.keyboard.press(key);
+  await waitRenderedFrames(page);
 }
 
 export async function pressSkateToggle(page: Page): Promise<void> {
   await page.keyboard.press('KeyK');
+  await waitRenderedFrames(page);
 }
 
 export async function pressTrick(page: Page): Promise<void> {
   await page.keyboard.press('Space');
+  await waitRenderedFrames(page);
 }
 
 export async function pressBoombox(page: Page): Promise<void> {
   await page.keyboard.press('KeyM');
+  await waitRenderedFrames(page);
 }
 
 export async function pressPause(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
+  await waitRenderedFrames(page);
 }
 
 export async function holdKey(page: Page, key: string, durationMs: number): Promise<void> {
@@ -139,18 +159,24 @@ export async function holdKeys(
   keys: readonly string[],
   durationMs: number,
 ): Promise<void> {
-  for (const key of keys) {
-    await page.keyboard.down(key);
-  }
+  await page.evaluate((codes: readonly string[]) => {
+    for (const code of codes) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+    }
+  }, keys);
   try {
     await page.waitForTimeout(durationMs);
   } finally {
-    for (let i = keys.length - 1; i >= 0; i -= 1) {
-      const key = keys[i];
-      if (key !== undefined) {
-        await page.keyboard.up(key);
+    await page.evaluate((codes: readonly string[]) => {
+      for (let i = codes.length - 1; i >= 0; i -= 1) {
+        const code = codes[i];
+        if (code !== undefined) {
+          window.dispatchEvent(
+            new KeyboardEvent('keyup', { code, bubbles: true, cancelable: true }),
+          );
+        }
       }
-    }
+    }, keys);
   }
 }
 
@@ -622,4 +648,41 @@ export async function assertFocusTrappedInDialog(
   if (maxFocusableCount > 1) {
     expect(visitedKeys.size).toBeGreaterThanOrEqual(2);
   }
+}
+
+export async function fleeStandardEncounter(page: Page): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await waitForBattlePhase(page, 'MENU_ROOT');
+    await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
+    await clickSemanticButton(page, /flee/i, 'battle-mercy-flee');
+
+    await expect
+      .poll(
+        async () => {
+          const snap = await getFreshState(page);
+          return snap.appMode === 'OVERWORLD' || snap.battle.phase === 'PLAYER_ACTION_RESOLVE';
+        },
+        {
+          timeout: 5_000,
+          intervals: [16, 25, 40],
+          message: 'Expected Flee action to exit to OVERWORLD or enter PLAYER_ACTION_RESOLVE',
+        },
+      )
+      .toBe(true);
+
+    const snap = await getFreshState(page);
+    if (snap.appMode === 'OVERWORLD') {
+      return;
+    }
+
+    await page.waitForTimeout(120);
+    if ((await getFreshState(page)).battle.phase === 'PLAYER_ACTION_RESOLVE') {
+      await pressConfirm(page, 'KeyZ');
+    }
+    await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
+    await page.waitForTimeout(120);
+    await pressConfirm(page, 'KeyZ');
+  }
+
+  await waitForAppMode(page, 'OVERWORLD');
 }

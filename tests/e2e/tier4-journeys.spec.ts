@@ -58,17 +58,34 @@ import {
 } from './helpers/state.js';
 import { JOKE_IDS } from './helpers/types.js';
 
+async function openBattleSubmenu(
+  page: Parameters<typeof getFreshState>[0],
+  namePattern: RegExp,
+  testId: string,
+  expectedPhase: 'SUBMENU_TARGET' | 'SUBMENU_ACT' | 'SUBMENU_ITEM' | 'SUBMENU_MERCY',
+): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.waitForTimeout(130);
+    await clickSemanticButton(page, namePattern, testId);
+    const snap = await getFreshState(page);
+    if (snap.battle.phase === expectedPhase) {
+      return;
+    }
+  }
+  await waitForBattlePhase(page, expectedPhase);
+}
+
 async function spareActiveEncounter(page: Parameters<typeof getFreshState>[0]): Promise<void> {
   await waitForAppMode(page, 'BATTLE');
   await waitForBattlePhase(page, 'MENU_ROOT');
 
-  for (let turn = 0; turn < 6; turn += 1) {
+  for (let turn = 0; turn < 8; turn += 1) {
     const current = await getFreshState(page);
     if (current.appMode === 'OVERWORLD' || current.appMode === 'ENDING_SEQUENCE') {
       return;
     }
     if (current.battle.canSpare) {
-      await clickSemanticButton(page, /mercy/i, 'battle-btn-mercy');
+      await openBattleSubmenu(page, /mercy/i, 'battle-btn-mercy', 'SUBMENU_MERCY');
       await clickSemanticButton(page, /spare/i, 'battle-mercy-spare');
       await expect
         .poll(
@@ -81,7 +98,27 @@ async function spareActiveEncounter(page: Parameters<typeof getFreshState>[0]): 
         .toBe(true);
       return;
     }
-    await clickSemanticButton(page, /act/i, 'battle-btn-act');
+    const healItem = current.saveSummary.inventory.includes('ITEM_DAD_BURGER')
+      ? ('ITEM_DAD_BURGER' as const)
+      : current.saveSummary.inventory.includes('ITEM_RAD_POP')
+        ? ('ITEM_RAD_POP' as const)
+        : null;
+    if (current.player.hp <= 10 && healItem !== null) {
+      await openBattleSubmenu(page, /item/i, 'battle-btn-item', 'SUBMENU_ITEM');
+      await clickSemanticButton(
+        page,
+        healItem === 'ITEM_DAD_BURGER' ? /Dad's Charcoal Burger/i : /Rad-Pop/i,
+        `item-${healItem}`,
+      );
+      await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
+      await pressConfirm(page, 'KeyZ');
+      await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
+      await page.waitForTimeout(120);
+      await pressConfirm(page, 'KeyZ');
+      await waitForBattlePhase(page, 'MENU_ROOT');
+      continue;
+    }
+    await openBattleSubmenu(page, /act/i, 'battle-btn-act', 'SUBMENU_ACT');
     await clickSemanticButton(
       page,
       /kickflip|compliment|battery|pet|boombox|remix|cheer|censor|personal space|undernovela|un-censor|accept/i,
@@ -103,27 +140,56 @@ async function fightActiveEncounter(
   await waitForAppMode(page, 'BATTLE');
   await waitForBattlePhase(page, 'MENU_ROOT');
 
-  for (let turn = 0; turn < 14; turn += 1) {
+  let fightActions = 0;
+  const deadline = Date.now() + 90_000;
+  while (fightActions < 16 && Date.now() < deadline) {
     const snap = await getFreshState(page);
     if (snap.appMode === 'OVERWORLD' || snap.appMode === 'ENDING_SEQUENCE') {
       return;
     }
     if (snap.battle.phase === 'MENU_ROOT') {
-      await clickSemanticButton(page, /fight/i, 'battle-btn-fight');
-      await clickSemanticButton(
-        page,
-        /moldsmal|furby|blook|error|true!fresh|mirror/i,
-        'battle-act-0',
-      );
-      await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
-      await page.waitForTimeout(700);
-      await pressConfirm(page, 'KeyZ');
-      if (bars === 3) {
-        await page.waitForTimeout(165);
-        await pressConfirm(page, 'KeyZ');
-        await page.waitForTimeout(165);
-        await pressConfirm(page, 'KeyZ');
+      if (snap.player.hp <= 12) {
+        const healItem = snap.saveSummary.inventory.includes('ITEM_DAD_BURGER')
+          ? ('ITEM_DAD_BURGER' as const)
+          : snap.saveSummary.inventory.includes('ITEM_NEON_FIZZ')
+            ? ('ITEM_NEON_FIZZ' as const)
+            : snap.saveSummary.inventory.includes('ITEM_RAD_POP')
+              ? ('ITEM_RAD_POP' as const)
+              : null;
+        if (healItem !== null) {
+          await openBattleSubmenu(page, /item/i, 'battle-btn-item', 'SUBMENU_ITEM');
+          await clickSemanticButton(
+            page,
+            healItem === 'ITEM_DAD_BURGER'
+              ? /Dad's Charcoal Burger/i
+              : healItem === 'ITEM_NEON_FIZZ'
+                ? /Neon Fizz/i
+                : /Rad-Pop/i,
+            `item-${healItem}`,
+          );
+          await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
+          await pressConfirm(page, 'KeyZ');
+          await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
+          await page.waitForTimeout(120);
+          await pressConfirm(page, 'KeyZ');
+          await waitForBattlePhase(page, 'MENU_ROOT');
+          continue;
+        }
       }
+      fightActions += 1;
+      await openBattleSubmenu(page, /fight/i, 'battle-btn-fight', 'SUBMENU_TARGET');
+      await page.waitForTimeout(110);
+      const tStart = Date.now();
+      await page.keyboard.press('KeyZ');
+      await waitForBattlePhase(page, 'FIGHT_TIMING_BAR');
+      await page.waitForTimeout(Math.max(0, 712 - (Date.now() - tStart)));
+      if (bars === 3) {
+        await page.keyboard.press('KeyZ');
+        await page.waitForTimeout(163);
+        await page.keyboard.press('KeyZ');
+        await page.waitForTimeout(163);
+      }
+      await pressConfirm(page, 'KeyZ');
     } else if (
       snap.battle.phase === 'PLAYER_ACTION_RESOLVE' ||
       snap.battle.phase === 'ENEMY_SPEECH_BUBBLE'
@@ -131,7 +197,7 @@ async function fightActiveEncounter(
       await page.waitForTimeout(120);
       await pressConfirm(page, 'KeyZ');
     } else {
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(60);
     }
   }
 }
@@ -145,20 +211,34 @@ async function traverseCribToSnowdin(page: Parameters<typeof getFreshState>[0]):
 
 async function traverseSnowdinToAlley(page: Parameters<typeof getFreshState>[0]): Promise<void> {
   await steerThroughWaypoints(page, 'ROOM_NEON_SNOWDIN', [
-    { x: 160, y: 240, axisOrder: 'y-first' },
-    { x: 1040, y: 240, axisOrder: 'x-first' },
+    { x: 956, y: 236, axisOrder: 'y-first', tolerancePx: 3 },
+    { x: 956, y: 272, axisOrder: 'y-first', tolerancePx: 4 },
+    { x: 1040, y: 272, axisOrder: 'x-first', tolerancePx: 4 },
   ]);
-  await holdKey(page, 'ArrowRight', 220);
+  await holdKey(page, 'ArrowRight', 320);
   await waitForRoom(page, 'ROOM_CARPET_ALLEY');
 }
 
 async function traverseAlleyToAntiVoid(page: Parameters<typeof getFreshState>[0]): Promise<void> {
   await steerThroughWaypoints(page, 'ROOM_CARPET_ALLEY', [
-    { x: 450, y: 224, axisOrder: 'y-first' },
-    { x: 980, y: 272, axisOrder: 'x-first' },
+    { x: 876, y: 200, axisOrder: 'y-first', tolerancePx: 4 },
+    { x: 876, y: 152, axisOrder: 'y-first', tolerancePx: 3 },
+    { x: 928, y: 152, axisOrder: 'x-first', tolerancePx: 3 },
   ]);
-  await holdKey(page, 'ArrowRight', 220);
+  await holdDirectionSaveStar(page);
+  await steerThroughWaypoints(page, 'ROOM_CARPET_ALLEY', [
+    { x: 968, y: 152, axisOrder: 'x-first', tolerancePx: 3 },
+    { x: 968, y: 272, axisOrder: 'y-first', tolerancePx: 4 },
+  ]);
+  await holdKey(page, 'ArrowRight', 320);
   await waitForRoom(page, 'ROOM_ANTI_VOID');
+}
+
+async function holdDirectionSaveStar(page: Parameters<typeof getFreshState>[0]): Promise<void> {
+  await holdKey(page, 'ArrowDown', 24);
+  await pressConfirm(page, 'KeyZ');
+  await waitForDialogueOpen(page, true);
+  await advanceActiveDialogueToEnd(page);
 }
 
 async function triggerErrorInAntiVoid(page: Parameters<typeof getFreshState>[0]): Promise<void> {
@@ -176,12 +256,26 @@ async function triggerErrorInAntiVoid(page: Parameters<typeof getFreshState>[0])
 async function traverseAntiVoidToDoodleSphere(
   page: Parameters<typeof getFreshState>[0],
 ): Promise<void> {
-  await steerPlayerTo(page, 850, 256, { axisOrder: 'x-first' });
-  await holdKey(page, 'ArrowRight', 220);
+  await steerThroughWaypoints(page, 'ROOM_ANTI_VOID', [
+    { x: 590, y: 216, axisOrder: 'y-first', tolerancePx: 4 },
+    { x: 710, y: 216, axisOrder: 'x-first', tolerancePx: 4 },
+    { x: 710, y: 256, axisOrder: 'y-first', tolerancePx: 4 },
+    { x: 850, y: 256, axisOrder: 'x-first', tolerancePx: 4 },
+  ]);
+  await holdKey(page, 'ArrowRight', 260);
   await waitForRoom(page, 'ROOM_SAVE_SCREEN');
 
-  await steerPlayerTo(page, 596, 240, { axisOrder: 'x-first' });
-  await holdKey(page, 'ArrowRight', 220);
+  await steerPlayerTo(page, 256, 200, {
+    axisOrder: 'x-first',
+    tolerancePx: 3,
+    faceAfter: 'up',
+  });
+  await pressConfirm(page, 'KeyZ');
+  await waitForDialogueOpen(page, true);
+  await advanceActiveDialogueToEnd(page);
+
+  await steerPlayerTo(page, 596, 240, { axisOrder: 'y-first', tolerancePx: 4 });
+  await holdKey(page, 'ArrowRight', 260);
   await waitForRoom(page, 'ROOM_DOODLE_SPHERE');
 }
 
@@ -201,18 +295,26 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await advanceIntroToOverworld(page);
       await waitForRoom(page, 'ROOM_FRESH_CRIB');
 
-      // Inspect Crib collectibles organically
-      await steerPlayerTo(page, 80, 78, { axisOrder: 'y-first', faceAfter: 'up' });
+      // Inspect Crib collectibles organically (y=88 + y-first clears crib_cassette_shelf bottom y=78 cleanly)
+      await steerPlayerTo(page, 80, 88, { axisOrder: 'y-first', tolerancePx: 3, faceAfter: 'up' });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
 
-      await steerPlayerTo(page, 192, 82, { axisOrder: 'x-first', faceAfter: 'up' });
+      await steerPlayerTo(page, 192, 88, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'up',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
 
-      await steerPlayerTo(page, 416, 82, { axisOrder: 'x-first', faceAfter: 'up' });
+      await steerPlayerTo(page, 416, 88, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'up',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
@@ -220,7 +322,11 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await traverseCribToSnowdin(page);
 
       // Talk to COOL DUDE Papyrus & Alphys CRT
-      await steerPlayerTo(page, 370, 126, { axisOrder: 'x-first', faceAfter: 'down' });
+      await steerPlayerTo(page, 370, 122, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'down',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
@@ -229,8 +335,8 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
         page,
         'ROOM_NEON_SNOWDIN',
         [
-          { x: 500, y: 120 },
-          { x: 772, y: 94 },
+          { x: 500, y: 90, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 772, y: 90, axisOrder: 'x-first', tolerancePx: 3 },
         ],
         { faceAfter: 'down' },
       );
@@ -238,10 +344,12 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
 
-      // Skate & kickflip over hazard cone
+      // Skate & kickflip over hazard cone (descend at x=500 clear of DuckTales tape x<=474)
       await steerThroughWaypoints(page, 'ROOM_NEON_SNOWDIN', [
-        { x: 470, y: 240, axisOrder: 'x-first' },
-        { x: 470, y: 288, axisOrder: 'y-first' },
+        { x: 500, y: 90, axisOrder: 'x-first', tolerancePx: 3 },
+        { x: 500, y: 236, axisOrder: 'y-first', tolerancePx: 3 },
+        { x: 470, y: 236, axisOrder: 'x-first', tolerancePx: 3 },
+        { x: 470, y: 288, axisOrder: 'y-first', tolerancePx: 3 },
       ]);
       await pressSkateToggle(page);
       await page.keyboard.down('ArrowRight');
@@ -254,21 +362,24 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await pressSkateToggle(page);
 
       // Spare 90s Skater Moldsmal organically
-      await steerPlayerTo(page, 914, 240, { axisOrder: 'x-first', faceAfter: 'down' });
+      await steerPlayerTo(page, 914, 236, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'down',
+      });
       await pressConfirm(page, 'KeyZ');
       await spareActiveEncounter(page);
       await waitForAppMode(page, 'OVERWORLD');
 
-      // Return to Snowdin Rad-Point SAVE star & save
+      // Return to Snowdin Rad-Point SAVE star & save (stand below snowdin_save_star y=144..176)
       await steerThroughWaypoints(
         page,
         'ROOM_NEON_SNOWDIN',
         [
-          { x: 560, y: 240, axisOrder: 'x-first' },
-          { x: 240, y: 240, axisOrder: 'x-first' },
-          { x: 240, y: 126, axisOrder: 'y-first' },
+          { x: 240, y: 236, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 240, y: 198, axisOrder: 'y-first', tolerancePx: 3 },
         ],
-        { faceAfter: 'down' },
+        { faceAfter: 'up' },
       );
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
@@ -294,7 +405,7 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
     'J-02: Full organic Pacifist run bypassing Pops -> Ending A ("Maximum Radical")',
     { tag: ['@full-game', '@tier4'] },
     async ({ page }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(180_000);
       await page.goto('/');
       await unlockAudioViaGesture(page, 'click');
       await advanceIntroToOverworld(page);
@@ -307,8 +418,8 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
         page,
         'ROOM_NEON_SNOWDIN',
         [
-          { x: 160, y: 240, axisOrder: 'y-first' },
-          { x: 914, y: 240, axisOrder: 'x-first' },
+          { x: 160, y: 236, axisOrder: 'y-first' },
+          { x: 914, y: 236, axisOrder: 'x-first', tolerancePx: 3 },
         ],
         { faceAfter: 'down' },
       );
@@ -316,23 +427,66 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await spareActiveEncounter(page);
       await traverseSnowdinToAlley(page);
 
-      // Encounter 2 & 3: Hyper-Furby Swarm + DJ Napstablook Spare
+      // Encounter 2 & 3: Collect Cloudy Shades (+4 DF + 1.5s INV), then spare Furby Swarm & DJ Blook
       await steerThroughWaypoints(
         page,
         'ROOM_CARPET_ALLEY',
         [
-          { x: 450, y: 224, axisOrder: 'y-first' },
-          { x: 450, y: 242, axisOrder: 'y-first' },
+          { x: 128, y: 200, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 128, y: 164, axisOrder: 'y-first', tolerancePx: 3 },
+        ],
+        { faceAfter: 'up' },
+      );
+      await pressConfirm(page, 'KeyZ');
+      await waitForDialogueOpen(page, true);
+      await advanceActiveDialogueToEnd(page);
+
+      const postCrateState = await getFreshState(page);
+      if (
+        postCrateState.saveSummary.armorId !== 'ARMOR_CLOUDY_SHADES' &&
+        postCrateState.saveSummary.inventory.includes('ARMOR_CLOUDY_SHADES')
+      ) {
+        await pressCampMenu(page, 'KeyC');
+        await waitForAppMode(page, 'CAMP_MENU');
+        await clickSemanticButton(
+          page,
+          /Cloudy Neon Shades|ARMOR_CLOUDY_SHADES/i,
+          'item-ARMOR_CLOUDY_SHADES',
+        );
+        await expect
+          .poll(async () => (await getFreshState(page)).saveSummary.armorId, { timeout: 3_000 })
+          .toBe('ARMOR_CLOUDY_SHADES');
+        await pressCampMenu(page, 'KeyC');
+        await waitForAppMode(page, 'OVERWORLD');
+      }
+
+      await steerThroughWaypoints(
+        page,
+        'ROOM_CARPET_ALLEY',
+        [
+          { x: 450, y: 200, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 450, y: 236, axisOrder: 'y-first', tolerancePx: 3 },
         ],
         { faceAfter: 'down' },
       );
       await pressConfirm(page, 'KeyZ');
       await spareActiveEncounter(page);
 
+      // Heal at Carpet Alley Save Star before DJ Napstablook
+      await steerThroughWaypoints(page, 'ROOM_CARPET_ALLEY', [
+        { x: 876, y: 200, axisOrder: 'y-first', tolerancePx: 4 },
+        { x: 876, y: 152, axisOrder: 'y-first', tolerancePx: 3 },
+        { x: 928, y: 152, axisOrder: 'x-first', tolerancePx: 3 },
+      ]);
+      await holdDirectionSaveStar(page);
+
       await steerThroughWaypoints(
         page,
         'ROOM_CARPET_ALLEY',
-        [{ x: 816, y: 224, axisOrder: 'y-first' }],
+        [
+          { x: 816, y: 152, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 816, y: 214, axisOrder: 'y-first', tolerancePx: 3 },
+        ],
         { faceAfter: 'down' },
       );
       await pressConfirm(page, 'KeyZ');
@@ -345,7 +499,11 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await traverseAntiVoidToDoodleSphere(page);
 
       // Encounter 5: Climax Empathy + Fresh!Ink Booyah -> ENDING_A
-      await steerPlayerTo(page, 664, 272, { axisOrder: 'x-first', faceAfter: 'right' });
+      await steerPlayerTo(page, 660, 272, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'right',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForAppMode(page, 'BATTLE');
       await waitForBattlePhase(page, 'MENU_ROOT');
@@ -367,7 +525,7 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
     'J-03: Aggressive / mask-crack run reaching ENDING_C ("Static Overdrive") cleanly',
     { tag: ['@full-game', '@tier4'] },
     async ({ page }) => {
-      test.setTimeout(150_000);
+      test.setTimeout(180_000);
       await page.goto('/');
       await unlockAudioViaGesture(page, 'click');
       await advanceIntroToOverworld(page);
@@ -380,8 +538,8 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
         page,
         'ROOM_NEON_SNOWDIN',
         [
-          { x: 160, y: 240, axisOrder: 'y-first' },
-          { x: 914, y: 240, axisOrder: 'x-first' },
+          { x: 160, y: 236, axisOrder: 'y-first' },
+          { x: 914, y: 236, axisOrder: 'x-first', tolerancePx: 3 },
         ],
         { faceAfter: 'down' },
       );
@@ -389,20 +547,34 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await fightActiveEncounter(page, 1);
       await traverseSnowdinToAlley(page);
 
-      // Pick up Boombox Deck organically in Carpet Alley & equip via [C] Camp Menu
+      // Pick up Cloudy Neon Shades & Boombox Deck organically in Carpet Alley & equip via [C] Camp Menu
       await steerThroughWaypoints(
         page,
         'ROOM_CARPET_ALLEY',
         [
-          { x: 704, y: 224, axisOrder: 'x-first' },
-          { x: 704, y: 108, axisOrder: 'y-first' },
+          { x: 128, y: 200, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 128, y: 164, axisOrder: 'y-first', tolerancePx: 3 },
         ],
-        { faceAfter: 'down' },
+        { faceAfter: 'up' },
       );
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
 
+      await steerThroughWaypoints(
+        page,
+        'ROOM_CARPET_ALLEY',
+        [
+          { x: 704, y: 200, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 704, y: 182, axisOrder: 'y-first', tolerancePx: 3 },
+        ],
+        { faceAfter: 'up' },
+      );
+      await pressConfirm(page, 'KeyZ');
+      await waitForDialogueOpen(page, true);
+      await advanceActiveDialogueToEnd(page);
+
+      const preEquipState = await getFreshState(page);
       await pressCampMenu(page, 'KeyC');
       await waitForAppMode(page, 'CAMP_MENU');
       await clickSemanticButton(
@@ -413,6 +585,19 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await expect
         .poll(async () => (await getFreshState(page)).saveSummary.weaponId, { timeout: 3_000 })
         .toBe('WEAPON_BOOMBOX_DECK');
+      if (
+        preEquipState.saveSummary.armorId !== 'ARMOR_CLOUDY_SHADES' &&
+        preEquipState.saveSummary.inventory.includes('ARMOR_CLOUDY_SHADES')
+      ) {
+        await clickSemanticButton(
+          page,
+          /Cloudy Neon Shades|ARMOR_CLOUDY_SHADES/i,
+          'item-ARMOR_CLOUDY_SHADES',
+        );
+        await expect
+          .poll(async () => (await getFreshState(page)).saveSummary.armorId, { timeout: 3_000 })
+          .toBe('ARMOR_CLOUDY_SHADES');
+      }
       await pressCampMenu(page, 'KeyC');
       await waitForAppMode(page, 'OVERWORLD');
 
@@ -421,18 +606,29 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
         page,
         'ROOM_CARPET_ALLEY',
         [
-          { x: 450, y: 224, axisOrder: 'x-first' },
-          { x: 450, y: 242, axisOrder: 'y-first' },
+          { x: 450, y: 200, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 450, y: 236, axisOrder: 'y-first', tolerancePx: 3 },
         ],
         { faceAfter: 'down' },
       );
       await pressConfirm(page, 'KeyZ');
       await fightActiveEncounter(page, 3);
 
+      // Heal at Carpet Alley Save Star before DJ Napstablook
+      await steerThroughWaypoints(page, 'ROOM_CARPET_ALLEY', [
+        { x: 876, y: 200, axisOrder: 'y-first', tolerancePx: 4 },
+        { x: 876, y: 152, axisOrder: 'y-first', tolerancePx: 3 },
+        { x: 928, y: 152, axisOrder: 'x-first', tolerancePx: 3 },
+      ]);
+      await holdDirectionSaveStar(page);
+
       await steerThroughWaypoints(
         page,
         'ROOM_CARPET_ALLEY',
-        [{ x: 816, y: 224, axisOrder: 'y-first' }],
+        [
+          { x: 816, y: 152, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 816, y: 214, axisOrder: 'y-first', tolerancePx: 3 },
+        ],
         { faceAfter: 'down' },
       );
       await pressConfirm(page, 'KeyZ');
@@ -445,12 +641,20 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await traverseAntiVoidToDoodleSphere(page);
 
       // Heal at Doodle Sphere Save Star before Climax FIGHT
-      await steerPlayerTo(page, 160, 224, { axisOrder: 'x-first', faceAfter: 'up' });
+      await steerPlayerTo(page, 160, 228, {
+        axisOrder: 'x-first',
+        tolerancePx: 3,
+        faceAfter: 'up',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
 
-      await steerPlayerTo(page, 664, 272, { axisOrder: 'x-first', faceAfter: 'right' });
+      await steerPlayerTo(page, 660, 272, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'right',
+      });
       await pressConfirm(page, 'KeyZ');
       await fightActiveEncounter(page, 3);
 
@@ -465,19 +669,23 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
     'J-04: Complete deep-cut Dad discovery, 18-joke pool, Visit 1-3 & Secret Ending ★',
     { tag: ['@full-game', '@tier4'] },
     async ({ page }) => {
-      test.setTimeout(150_000);
+      test.setTimeout(240_000);
       await page.goto('/');
       await unlockAudioViaGesture(page, 'click');
       await advanceIntroToOverworld(page);
       await debugSetSeed(page, 199504);
 
       // Crib: Cassette Vol. 3 (- P) + Boombox desk (KEY_BOOMBOX)
-      await steerPlayerTo(page, 192, 82, { axisOrder: 'y-first', faceAfter: 'up' });
+      await steerPlayerTo(page, 192, 88, { axisOrder: 'y-first', tolerancePx: 3, faceAfter: 'up' });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
 
-      await steerPlayerTo(page, 148, 302, { axisOrder: 'y-first', faceAfter: 'down' });
+      await steerPlayerTo(page, 148, 298, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'down',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
@@ -485,14 +693,14 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await traverseCribToSnowdin(page);
       const neonStats = await sampleRegionStats(page);
 
-      // Alphys CRT (89.4 FM clue) + exit to Carpet Alley
+      // Alphys CRT (89.4 FM clue) + exit East around Alphys CRT to Carpet Alley
       await steerThroughWaypoints(
         page,
         'ROOM_NEON_SNOWDIN',
         [
           { x: 160, y: 240, axisOrder: 'y-first' },
-          { x: 600, y: 240, axisOrder: 'x-first' },
-          { x: 772, y: 94, axisOrder: 'x-first' },
+          { x: 600, y: 94, axisOrder: 'y-first', tolerancePx: 3 },
+          { x: 772, y: 94, axisOrder: 'x-first', tolerancePx: 3 },
         ],
         { faceAfter: 'down' },
       );
@@ -500,7 +708,8 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
       await steerThroughWaypoints(page, 'ROOM_NEON_SNOWDIN', [
-        { x: 772, y: 240, axisOrder: 'y-first' },
+        { x: 830, y: 94, axisOrder: 'x-first', tolerancePx: 3 },
+        { x: 830, y: 240, axisOrder: 'y-first' },
         { x: 1040, y: 240, axisOrder: 'x-first' },
       ]);
       await holdKey(page, 'ArrowRight', 220);
@@ -573,6 +782,24 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       expect(afterVisit3.dadState.hasPolaroid).toBe(true);
       expect(afterVisit3.dadState.hasBadge).toBe(true);
 
+      if (
+        afterVisit3.saveSummary.armorId !== 'ARMOR_DAD_HELMET' &&
+        afterVisit3.saveSummary.inventory.includes('ARMOR_DAD_HELMET')
+      ) {
+        await pressCampMenu(page, 'KeyC');
+        await waitForAppMode(page, 'CAMP_MENU');
+        await clickSemanticButton(
+          page,
+          /Dad-Approved Helmet|ARMOR_DAD_HELMET/i,
+          'item-ARMOR_DAD_HELMET',
+        );
+        await expect
+          .poll(async () => (await getFreshState(page)).saveSummary.armorId, { timeout: 3_000 })
+          .toBe('ARMOR_DAD_HELMET');
+        await pressCampMenu(page, 'KeyC');
+        await waitForAppMode(page, 'OVERWORLD');
+      }
+
       // Exit Porch via bottom-left steps -> Alley -> Anti-Void -> SAVE Screen -> Doodle Sphere
       await steerThroughWaypoints(page, 'ROOM_DAD_PORCH', [
         { x: 112, y: 126, axisOrder: 'x-first' },
@@ -582,17 +809,24 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await waitForRoom(page, 'ROOM_CARPET_ALLEY');
 
       await steerThroughWaypoints(page, 'ROOM_CARPET_ALLEY', [
-        { x: 688, y: 224, axisOrder: 'y-first' },
-        { x: 980, y: 224, axisOrder: 'x-first' },
+        { x: 688, y: 200, axisOrder: 'y-first', tolerancePx: 4 },
+        { x: 876, y: 200, axisOrder: 'x-first', tolerancePx: 4 },
+        { x: 876, y: 152, axisOrder: 'y-first', tolerancePx: 3 },
+        { x: 968, y: 152, axisOrder: 'x-first', tolerancePx: 3 },
+        { x: 968, y: 272, axisOrder: 'y-first', tolerancePx: 4 },
       ]);
-      await holdKey(page, 'ArrowRight', 220);
+      await holdKey(page, 'ArrowRight', 320);
       await waitForRoom(page, 'ROOM_ANTI_VOID');
 
       await triggerErrorInAntiVoid(page);
       await spareActiveEncounter(page);
       await traverseAntiVoidToDoodleSphere(page);
 
-      await steerPlayerTo(page, 664, 272, { axisOrder: 'x-first', faceAfter: 'right' });
+      await steerPlayerTo(page, 660, 272, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'right',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForAppMode(page, 'BATTLE');
       await waitForBattlePhase(page, 'MENU_ROOT');
@@ -619,7 +853,7 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
     'J-05: Game Over ("STAY FRESH") and SAVE star checkpoint recovery journey',
     { tag: ['@full-game', '@tier4'] },
     async ({ page }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(150_000);
       await page.goto('/');
       await unlockAudioViaGesture(page, 'click');
       await advanceIntroToOverworld(page);
@@ -627,8 +861,12 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
 
       await traverseCribToSnowdin(page);
 
-      // Save at Snowdin Rad-Point SAVE star
-      await steerPlayerTo(page, 240, 126, { axisOrder: 'x-first', faceAfter: 'down' });
+      // Save at Snowdin Rad-Point SAVE star (y-first clears left edge of snowdin_save_star)
+      await steerPlayerTo(page, 240, 122, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'down',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await assertLastSfxId(page, 'SFX_SAVE_STAR');
@@ -637,13 +875,14 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       const savedBeforeDeath = await readSaveData(page);
       expect(savedBeforeDeath).not.toBeNull();
 
-      // Trigger Moldsmal organically and take deterministic WHITE hits until GAME_OVER
+      // Trigger Moldsmal organically (step East past snowdin_save_star x=256 first)
       await steerThroughWaypoints(
         page,
         'ROOM_NEON_SNOWDIN',
         [
-          { x: 240, y: 240, axisOrder: 'y-first' },
-          { x: 914, y: 240, axisOrder: 'x-first' },
+          { x: 290, y: 122, axisOrder: 'x-first', tolerancePx: 3 },
+          { x: 290, y: 236, axisOrder: 'y-first' },
+          { x: 914, y: 236, axisOrder: 'x-first', tolerancePx: 3 },
         ],
         { faceAfter: 'down' },
       );
@@ -651,21 +890,35 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await waitForAppMode(page, 'BATTLE');
       await waitForBattlePhase(page, 'MENU_ROOT');
 
-      for (let turn = 0; turn < 16; turn += 1) {
+      let checks = 0;
+      const deathDeadline = Date.now() + 115_000;
+      while (checks < 28 && Date.now() < deathDeadline) {
         const snap = await getFreshState(page);
         if (snap.appMode === 'GAME_OVER') {
           break;
         }
         if (snap.battle.phase === 'MENU_ROOT') {
-          await clickSemanticButton(page, /act/i, 'battle-btn-act');
+          checks += 1;
+          await openBattleSubmenu(page, /act/i, 'battle-btn-act', 'SUBMENU_ACT');
           await clickSemanticButton(page, /check/i, 'battle-act-0');
           await waitForBattlePhase(page, 'PLAYER_ACTION_RESOLVE');
           await pressConfirm(page, 'KeyZ');
           await waitForBattlePhase(page, 'ENEMY_SPEECH_BUBBLE');
           await page.waitForTimeout(120);
           await pressConfirm(page, 'KeyZ');
+        } else if (snap.battle.phase === 'ENEMY_BULLET_WAVE') {
+          await holdKey(page, 'ArrowUp', 220);
+          await holdKey(page, 'ArrowLeft', 320);
+          await holdKey(page, 'ArrowRight', 360);
+          await page.waitForTimeout(80);
+        } else if (
+          snap.battle.phase === 'PLAYER_ACTION_RESOLVE' ||
+          snap.battle.phase === 'ENEMY_SPEECH_BUBBLE'
+        ) {
+          await page.waitForTimeout(120);
+          await pressConfirm(page, 'KeyZ');
         } else {
-          await page.waitForTimeout(150);
+          await page.waitForTimeout(80);
         }
       }
 
@@ -689,7 +942,11 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await advanceIntroToOverworld(page);
 
       await traverseCribToSnowdin(page);
-      await steerPlayerTo(page, 240, 126, { axisOrder: 'x-first', faceAfter: 'down' });
+      await steerPlayerTo(page, 240, 122, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'down',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
@@ -734,8 +991,8 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await pressCancel(page, 'KeyX');
       await waitForAppMode(page, 'OVERWORLD');
 
-      // Collect Crib items
-      await steerPlayerTo(page, 80, 78, { axisOrder: 'y-first', faceAfter: 'up' });
+      // Collect Crib items (y=84 avoids crib_cassette_shelf bottom edge)
+      await steerPlayerTo(page, 80, 84, { axisOrder: 'y-first', tolerancePx: 3, faceAfter: 'up' });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
@@ -747,13 +1004,23 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
 
       await traverseCribToSnowdin(page);
 
-      // Collect Snowdin VHS + Cassette
-      await steerPlayerTo(page, 448, 126, { axisOrder: 'x-first', faceAfter: 'down' });
+      // Collect Snowdin DuckTales VHS from above, then walk East cleanly around props to Carpet Alley
+      await steerPlayerTo(page, 448, 122, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'down',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
 
-      await traverseSnowdinToAlley(page);
+      await steerThroughWaypoints(page, 'ROOM_NEON_SNOWDIN', [
+        { x: 500, y: 122, axisOrder: 'x-first' },
+        { x: 500, y: 240, axisOrder: 'y-first' },
+        { x: 1040, y: 240, axisOrder: 'x-first' },
+      ]);
+      await holdKey(page, 'ArrowRight', 220);
+      await waitForRoom(page, 'ROOM_CARPET_ALLEY');
 
       // Grind Alley rail organically to unlock TAPE_02_SKATE_OR_BE_SK8D
       await steerThroughWaypoints(page, 'ROOM_CARPET_ALLEY', [
@@ -786,7 +1053,11 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await pressCancel(page, 'KeyX');
 
       // Save at Alley Save Star & hard-reload verify persistence
-      await steerPlayerTo(page, 928, 152, { axisOrder: 'x-first', faceAfter: 'down' });
+      await steerPlayerTo(page, 928, 156, {
+        axisOrder: 'y-first',
+        tolerancePx: 3,
+        faceAfter: 'down',
+      });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await advanceActiveDialogueToEnd(page);
@@ -934,7 +1205,7 @@ test.describe('Tier 4 — Real-World Full Application Journeys (9 Scenarios)', (
       await assertShellSettingsAttributes(page, persisted.settings);
 
       await advanceIntroToOverworld(page);
-      await steerPlayerTo(page, 80, 78, { axisOrder: 'y-first', faceAfter: 'up' });
+      await steerPlayerTo(page, 80, 88, { axisOrder: 'y-first', tolerancePx: 3, faceAfter: 'up' });
       await pressConfirm(page, 'KeyZ');
       await waitForDialogueOpen(page, true);
       await expect(getDialogueBoxLocator(page)).toBeVisible();

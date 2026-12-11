@@ -557,6 +557,7 @@ test.describe('Tier 1 — Overworld Tilemap, Skateboard Physics & Deep-Cut Disco
 
       const npcBox = getDialogueBoxLocator(page);
       await expect(npcBox).toContainText(/splatter-skateboard|mr\. fresh/i);
+      await pressCancel(page, 'KeyX');
       await pressConfirm(page, 'KeyZ');
       await pressCancel(page, 'KeyX');
       await expect(npcBox).toContainText(/rad art|ink-squirt|knuckle/i);
