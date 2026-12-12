@@ -209,6 +209,7 @@ export function bootApp(doc: Document = document): BootHandle | null {
   let currentShadesWord: ShadeWord = 'YOLO';
   let mixtapeDeckOpen = false;
   let fannyPackOpen = false;
+  let howToPlayOpen = false;
   let porchVisitIncrementedThisSession = false;
   let porchVisit3Uncensored = activeSave.dadState.hasPolaroid;
   let overworldFreezeFromPorchHangout = false;
@@ -512,7 +513,15 @@ export function bootApp(doc: Document = document): BootHandle | null {
         speaker: 'FRESH',
         expression: 'hype_rad',
         shadeWord: 'RAD!',
-        text: 'Welcome to Fresh Crib! Hit [K] for Heelies, [C] for Camp, or [M] for your Boombox.',
+        text: 'Welcome to Fresh Crib, homie! Walk with [WASD/Arrows]. Press [Z] to check stuff, talk, or SAVE at glowing yellow stars. Doorways lead to new rooms!',
+        censorMode: 'auto',
+      },
+      {
+        id: 'host_intro_controls',
+        speaker: 'FRESH',
+        expression: 'chill_yolo',
+        shadeWord: 'YOLO',
+        text: 'Hit [K] for Heelies, [Space] to kickflip, [C] for Camp, [M] for your Boombox. Lost? Press [H] or tap ? GUIDE for the full How to Play!',
         censorMode: 'auto',
       },
     ];
@@ -535,6 +544,62 @@ export function bootApp(doc: Document = document): BootHandle | null {
     );
     applyDialogueEffects(fx);
     input.clearAll();
+  };
+
+  const canOpenGuideNow = (): boolean => {
+    if (howToPlayOpen || mixtapeDeckOpen || fannyPackOpen) {
+      return false;
+    }
+    const m = fsm.getMode();
+    if (m === 'TITLE_SCREEN') {
+      return (uiShell.getTitleScreenView()?.getActiveResetDialog() ?? null) === null;
+    }
+    return m === 'OVERWORLD' && !dialogueCtrl.isOpen();
+  };
+
+  const openGuide = (): void => {
+    if (fsm.getMode() === 'SETTINGS_OVERLAY') {
+      fsm.closeOverlay();
+      overworld.setAppMode(fsm.getMode());
+    }
+    if (!canOpenGuideNow()) {
+      return;
+    }
+    howToPlayOpen = true;
+    audio.playSfx('SFX_MENU_CONFIRM');
+    input.clearAll();
+  };
+
+  const closeGuide = (): void => {
+    if (!howToPlayOpen) {
+      return;
+    }
+    howToPlayOpen = false;
+    audio.playSfx('SFX_MENU_CANCEL');
+    input.clearAll();
+  };
+
+  const resolveOverworldHint = (): string | null => {
+    if (
+      fsm.getMode() !== 'OVERWORLD' ||
+      howToPlayOpen ||
+      mixtapeDeckOpen ||
+      fannyPackOpen ||
+      dialogueCtrl.isOpen()
+    ) {
+      return null;
+    }
+    const p = overworld.getPlayerState();
+    if (p.activePrompt !== null) {
+      return `[Z] ${p.activePrompt}`;
+    }
+    if (p.isSkating) {
+      return 'SK8 MODE • [Space] Kickflip • Grind neon rails • [K] Walk';
+    }
+    if (activeSave.roomId === 'ROOM_FRESH_CRIB') {
+      return 'Move [WASD/Arrows] • Check [Z] • Sk8 [K] • Camp [C] • Boombox [M] • Guide [H]';
+    }
+    return 'Check [Z] • Sk8 [K] • Camp [C] • Boombox [M] • Guide [H]';
   };
 
   const continueSavedGame = (): void => {
@@ -1370,6 +1435,14 @@ export function bootApp(doc: Document = document): BootHandle | null {
           input.setVirtualButton('CONFIRM', true);
           input.setVirtualButton('CONFIRM', false);
         },
+        onOpenGuide: () => {
+          buttonActionTriggeredThisTick = true;
+          openGuide();
+        },
+        onCloseGuide: () => {
+          buttonActionTriggeredThisTick = true;
+          closeGuide();
+        },
         onDialogueTouchCancel: () => {
           buttonActionTriggeredThisTick = true;
           input.setVirtualButton('CANCEL', true);
@@ -1447,6 +1520,9 @@ export function bootApp(doc: Document = document): BootHandle | null {
         battleSubmenuOptions,
         battleHoverIdx: pendingBattleHoverIdx,
         activeEnding,
+        howToPlayOpen,
+        guideAvailable: canOpenGuideNow(),
+        overworldHint: resolveOverworldHint(),
       },
       stepMs,
     );
@@ -1485,7 +1561,21 @@ export function bootApp(doc: Document = document): BootHandle | null {
 
       const mode = fsm.getMode();
 
-      if (mixtapeDeckOpen) {
+      if (howToPlayOpen) {
+        if (
+          snap.consumeJustPressed('PAUSE') ||
+          snap.consumeJustPressed('CANCEL') ||
+          snap.consumeJustPressed('HELP')
+        ) {
+          closeGuide();
+        } else if (snap.consumeJustPressed('RIGHT')) {
+          uiShell.getGuideView()?.cycleTab(1);
+          audio.playSfx('SFX_MENU_MOVE');
+        } else if (snap.consumeJustPressed('LEFT')) {
+          uiShell.getGuideView()?.cycleTab(-1);
+          audio.playSfx('SFX_MENU_MOVE');
+        }
+      } else if (mixtapeDeckOpen) {
         const activeTag = doc.activeElement?.tagName ?? '';
         const isFmInputFocused = activeTag === 'INPUT';
         const closeByKey =
@@ -1519,6 +1609,8 @@ export function bootApp(doc: Document = document): BootHandle | null {
             fsm.transition('SETTINGS_OVERLAY');
             audio.playSfx('SFX_MENU_CONFIRM');
             input.clearAll();
+          } else if (snap.consumeJustPressed('HELP')) {
+            openGuide();
           } else if (snap.consumeJustPressed('DOWN') || snap.consumeJustPressed('RIGHT')) {
             titleView?.moveSelection(1, () => audio.playSfx('SFX_MENU_MOVE'));
           } else if (snap.consumeJustPressed('UP') || snap.consumeJustPressed('LEFT')) {
@@ -1569,6 +1661,8 @@ export function bootApp(doc: Document = document): BootHandle | null {
           overworld.setAppMode('SETTINGS_OVERLAY');
           audio.playSfx('SFX_MENU_CONFIRM');
           input.clearAll();
+        } else if (snap.consumeJustPressed('HELP')) {
+          openGuide();
         } else {
           const wRes = overworld.update(stepSec, snap, activeSave, 'OVERWORLD');
           if (wRes.sfxEvents.length > 0) {

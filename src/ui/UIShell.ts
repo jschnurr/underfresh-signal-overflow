@@ -9,6 +9,7 @@ import { MIXTAPES } from '../lore/items.js';
 import { BattleUIView, DadPorchOverlayView } from './BattleAndPorchUI.js';
 import { CampMenuView, FannyPackOverlayView } from './CampAndStorage.js';
 import { DialogueBoxView } from './DialogueBox.js';
+import { HowToPlayOverlayView } from './HowToPlayOverlay.js';
 import { LoreArchiveView, MixtapeDeckView, MixtapeToastView } from './MixtapeAndArchive.js';
 import { ModalFocusManager } from './ModalFocusManager.js';
 import {
@@ -39,6 +40,8 @@ export interface ExtendedUICallbacks extends UIActionCallbacks {
   onReturnToTitleFromEnding: () => void;
   onDialogueTouchConfirm: () => void;
   onDialogueTouchCancel: () => void;
+  onOpenGuide: () => void;
+  onCloseGuide: () => void;
 }
 
 export interface ExtendedSyncContext {
@@ -56,6 +59,11 @@ export interface ExtendedSyncContext {
   battleSubmenuOptions: readonly SubmenuOptionView[];
   battleHoverIdx: number | null;
   activeEnding: EndingDefinition | null;
+  howToPlayOpen: boolean;
+  /** Whether the HUD "? GUIDE" button may be used right now. */
+  guideAvailable: boolean;
+  /** Subtle non-blocking overworld control hint (null hides it). */
+  overworldHint: string | null;
 }
 
 export class UIShell implements IUIShell {
@@ -79,6 +87,10 @@ export class UIShell implements IUIShell {
   private gameOverView: GameOverOverlayView | null = null;
   private endingView: EndingOverlayView | null = null;
   private dialogueView: DialogueBoxView | null = null;
+  private guideView: HowToPlayOverlayView | null = null;
+  private hudGuideBtn: HTMLButtonElement | null = null;
+  private topStripHost: HTMLDivElement | null = null;
+  private overworldHintEl: HTMLDivElement | null = null;
 
   private topBarSignature = '';
   private transientToastTimerMs = 0;
@@ -112,11 +124,13 @@ export class UIShell implements IUIShell {
       onOpenSettings: callbacks.onOpenSettings,
       onConfirmReset: callbacks.onConfirmReset,
       onMoveSelection: callbacks.onTitleMoveSelection,
+      onOpenGuide: callbacks.onOpenGuide,
     });
 
     this.settingsView = new SettingsOverlayView(doc, {
       onUpdateSettings: callbacks.onUpdateSettings,
       onClose: callbacks.onCloseOverlay,
+      onOpenGuide: callbacks.onOpenGuide,
     });
 
     this.campView = new CampMenuView(doc, {
@@ -166,6 +180,30 @@ export class UIShell implements IUIShell {
     this.transientNoticeEl.className = 'mixtape-toast';
     this.transientNoticeEl.hidden = true;
 
+    this.guideView = new HowToPlayOverlayView(doc, { onClose: callbacks.onCloseGuide });
+
+    this.overworldHintEl = doc.createElement('div');
+    this.overworldHintEl.className = 'overworld-hint';
+    this.overworldHintEl.dataset.testid = 'overworld-hint-bar';
+    this.overworldHintEl.setAttribute('aria-hidden', 'true');
+
+    if (topBarEl !== null) {
+      this.topStripHost = doc.createElement('div');
+      this.topStripHost.className = 'top-strip-host';
+      this.hudGuideBtn = doc.createElement('button');
+      this.hudGuideBtn.type = 'button';
+      this.hudGuideBtn.className = 'fresh-btn hud-guide-btn';
+      this.hudGuideBtn.dataset.testid = 'btn-hud-guide';
+      this.hudGuideBtn.setAttribute('aria-haspopup', 'dialog');
+      this.hudGuideBtn.title = 'How to Play [H]';
+      this.hudGuideBtn.textContent = '? GUIDE [H]';
+      this.hudGuideBtn.hidden = true;
+      this.hudGuideBtn.addEventListener('click', () => {
+        callbacks.onOpenGuide();
+      });
+      topBarEl.replaceChildren(this.topStripHost, this.hudGuideBtn);
+    }
+
     overlayRoot.replaceChildren();
 
     if (touchContainerEl !== null) {
@@ -202,6 +240,8 @@ export class UIShell implements IUIShell {
       onReturnToTitleFromEnding: callbacks.onCloseOverlay,
       onDialogueTouchConfirm: () => undefined,
       onDialogueTouchCancel: () => undefined,
+      onOpenGuide: () => undefined,
+      onCloseGuide: () => undefined,
     };
   }
 
@@ -325,11 +365,30 @@ export class UIShell implements IUIShell {
     this.setMounted(this.toastView?.getElement() ?? null, showToast);
     this.toastView?.sync(ctx.toast);
 
+    this.setMounted(this.guideView?.getElement() ?? null, ctx.howToPlayOpen);
+    this.guideView?.sync(ctx.howToPlayOpen);
+
+    if (this.hudGuideBtn !== null) {
+      this.hudGuideBtn.hidden = !ctx.guideAvailable;
+    }
+    if (this.overworldHintEl !== null) {
+      const hint = ctx.howToPlayOpen ? null : ctx.overworldHint;
+      if (hint !== null && this.overworldHintEl.textContent !== hint) {
+        this.overworldHintEl.textContent = hint;
+      }
+      this.setMounted(this.overworldHintEl, hint !== null);
+    }
+
     const activeDialog = this.resolveActiveDialog(ctx);
     this.focusManager.syncActiveDialog(activeDialog);
 
     const hideTouchForFullModal =
-      isCamp || isSettings || isArchive || ctx.mixtapeDeckOpen || ctx.fannyPackOpen;
+      isCamp ||
+      isSettings ||
+      isArchive ||
+      ctx.mixtapeDeckOpen ||
+      ctx.fannyPackOpen ||
+      ctx.howToPlayOpen;
     this.touchControls.sync(ctx.meta.settings.touchControls, win, hideTouchForFullModal);
   }
 
@@ -364,6 +423,10 @@ export class UIShell implements IUIShell {
 
   public getTitleScreenView(): TitleScreenView | null {
     return this.titleView;
+  }
+
+  public getGuideView(): HowToPlayOverlayView | null {
+    return this.guideView;
   }
 
   public announceAria(message: string): void {
@@ -408,6 +471,10 @@ export class UIShell implements IUIShell {
     this.gameOverView = null;
     this.endingView = null;
     this.dialogueView = null;
+    this.guideView = null;
+    this.hudGuideBtn = null;
+    this.topStripHost = null;
+    this.overworldHintEl = null;
     this.transientNoticeEl = null;
     this.extCallbacks = null;
     this.topBarSignature = '';
@@ -418,6 +485,9 @@ export class UIShell implements IUIShell {
   }
 
   private resolveActiveDialog(ctx: ExtendedSyncContext): HTMLElement | null {
+    if (ctx.howToPlayOpen) {
+      return this.guideView?.getElement() ?? null;
+    }
     if (ctx.snapshot.appMode === 'SETTINGS_OVERLAY') {
       return this.settingsView?.getElement() ?? null;
     }
@@ -473,6 +543,10 @@ export class UIShell implements IUIShell {
     shadePill.textContent = `SHADES: ${ctx.snapshot.shadesWord} | ♪ ${tapeTitle}`;
 
     strip.append(roomPill, hpPill, shadePill);
-    this.topBarEl.replaceChildren(strip);
+    if (this.topStripHost !== null) {
+      this.topStripHost.replaceChildren(strip);
+    } else {
+      this.topBarEl.replaceChildren(strip);
+    }
   }
 }

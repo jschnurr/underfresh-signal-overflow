@@ -362,7 +362,8 @@ export type InputAction =
   | 'SKATE'
   | 'TRICK'
   | 'BOOMBOX'
-  | 'PAUSE';
+  | 'PAUSE'
+  | 'HELP';
 
 export interface PointerSnapshot {
   x: number;

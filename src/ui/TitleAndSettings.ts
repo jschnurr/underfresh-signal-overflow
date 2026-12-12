@@ -17,6 +17,8 @@ export interface TitleScreenCallbacks {
   onOpenSettings: () => void;
   onConfirmReset: () => void;
   onMoveSelection: () => void;
+  /** Optional: opens the How to Play guide (button appended last so key order is stable). */
+  onOpenGuide?: () => void;
 }
 
 export class TitleScreenView {
@@ -29,6 +31,7 @@ export class TitleScreenView {
   private readonly btnJukebox: HTMLButtonElement;
   private readonly btnArchive: HTMLButtonElement;
   private readonly btnSettings: HTMLButtonElement;
+  private readonly btnHowToPlay: HTMLButtonElement;
   private readonly buttons: HTMLButtonElement[];
 
   private readonly resetDialog: HTMLDivElement;
@@ -112,12 +115,23 @@ export class TitleScreenView {
       callbacks.onOpenSettings();
     });
 
+    this.btnHowToPlay = doc.createElement('button');
+    this.btnHowToPlay.type = 'button';
+    this.btnHowToPlay.className = 'fresh-btn fresh-btn--magenta';
+    this.btnHowToPlay.dataset.testid = 'btn-how-to-play';
+    this.btnHowToPlay.setAttribute('aria-haspopup', 'dialog');
+    this.btnHowToPlay.textContent = 'How to Play';
+    this.btnHowToPlay.addEventListener('click', () => {
+      callbacks.onOpenGuide?.();
+    });
+
     this.buttons = [
       this.btnNewGame,
       this.btnContinue,
       this.btnJukebox,
       this.btnArchive,
       this.btnSettings,
+      this.btnHowToPlay,
     ];
 
     for (let idx = 0; idx < this.buttons.length; idx += 1) {
@@ -139,6 +153,7 @@ export class TitleScreenView {
       this.btnJukebox,
       this.btnArchive,
       this.btnSettings,
+      this.btnHowToPlay,
     );
 
     this.statusBanner = doc.createElement('div');
@@ -291,6 +306,8 @@ export class TitleScreenView {
 export interface SettingsOverlayCallbacks {
   onUpdateSettings: (partial: Partial<SettingsData>) => void;
   onClose: () => void;
+  /** Optional: closes Settings and opens the How to Play guide. */
+  onOpenGuide?: () => void;
 }
 
 const TOUCH_CYCLE: readonly TouchControlsMode[] = ['auto', 'on', 'off'];
@@ -480,9 +497,19 @@ export class SettingsOverlayView {
     const keyLegend = doc.createElement('div');
     keyLegend.className = 'lore-card';
     keyLegend.textContent =
-      'Keys: Move [WASD/Arrows] | Confirm [Z/Enter] | Cancel/Focus [X/Shift] | Camp [C/Tab] | Sk8 [K] | Trick [Space] | Mixtape [M] | Pause [Esc]';
+      'Keys: Move [WASD/Arrows] | Confirm [Z/Enter] | Cancel/Focus [X/Shift] | Camp [C/Tab] | Sk8 [K] | Trick [Space] | Mixtape [M] | Pause [Esc] | Guide [H]';
 
-    this.root.append(header, grid, mixerList, keyLegend);
+    const guideBtn = doc.createElement('button');
+    guideBtn.type = 'button';
+    guideBtn.className = 'fresh-btn fresh-btn--magenta';
+    guideBtn.dataset.testid = 'btn-settings-open-guide';
+    guideBtn.setAttribute('aria-haspopup', 'dialog');
+    guideBtn.textContent = 'Open How to Play Guide';
+    guideBtn.addEventListener('click', () => {
+      callbacks.onOpenGuide?.();
+    });
+
+    this.root.append(header, grid, mixerList, keyLegend, guideBtn);
   }
 
   public getElement(): HTMLElement {

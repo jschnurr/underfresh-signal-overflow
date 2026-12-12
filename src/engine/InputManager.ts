@@ -21,6 +21,7 @@ export const KEY_TO_ACTION: ReadonlyMap<string, InputAction> = new Map<string, I
   ['Space', 'TRICK'],
   ['KeyM', 'BOOMBOX'],
   ['Escape', 'PAUSE'],
+  ['KeyH', 'HELP'],
 ]);
 
 const PREVENT_DEFAULT_CODES: ReadonlySet<string> = new Set([

@@ -678,3 +678,132 @@
     width: 100%;
   }
 }
+
+/* How to Play // Rad Guide */
+.guide-dialog {
+  z-index: 40;
+  border-color: var(--color-neon-cyan);
+}
+
+.guide-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.guide-intro {
+  margin: 0;
+  font-family: var(--font-dialogue);
+  font-size: 1.1rem;
+  color: var(--color-neon-yellow);
+}
+
+.guide-heading {
+  margin: 0 0 0.2rem;
+  font-family: var(--font-pixel);
+  font-size: 0.64rem;
+  color: var(--color-neon-magenta);
+}
+
+.guide-rows {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) 1fr;
+  gap: 0.3rem 0.75rem;
+  margin: 0;
+  align-items: center;
+}
+
+.guide-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.guide-key kbd {
+  display: inline-block;
+  padding: 0.15rem 0.4rem;
+  border: 2px solid var(--color-border-white);
+  border-bottom-width: 3px;
+  background: #000000;
+  color: var(--color-neon-cyan);
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  white-space: nowrap;
+}
+
+.guide-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #000000;
+  outline: 1px solid var(--color-border-white);
+}
+
+.guide-text {
+  margin: 0;
+  font-family: var(--font-dialogue);
+  font-size: 1.02rem;
+}
+
+.guide-footer {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.5rem;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+}
+
+.hud-guide-btn {
+  min-height: 28px;
+  min-width: 44px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.56rem;
+  border-color: var(--color-neon-yellow);
+  color: var(--color-neon-yellow);
+}
+
+.hud-guide-btn[hidden] {
+  display: none !important;
+}
+
+.overworld-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 0.5rem;
+  transform: translateX(-50%);
+  max-width: 94%;
+  padding: 0.3rem 0.6rem;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  background: rgba(0, 0, 0, 0.72);
+  color: var(--color-text-primary);
+  font-family: var(--font-pixel);
+  font-size: 0.5rem;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none !important;
+  z-index: 5;
+}
+
+@media (max-width: 767px) {
+  .guide-rows {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+
+  .guide-text {
+    margin-bottom: 0.35rem;
+  }
+
+  .overworld-hint {
+    display: none;
+  }
+}
+
+.top-strip-host {
+  flex: 1 1 auto;
+  min-width: 0;
+}

@@ -25,6 +25,13 @@ export {
   type LoreArchiveCallbacks,
   type MixtapeDeckCallbacks,
 } from './MixtapeAndArchive.js';
+export {
+  GUIDE_CONTENT,
+  GUIDE_TAB_ORDER,
+  HowToPlayOverlayView,
+  type GuideTabId,
+  type HowToPlayCallbacks,
+} from './HowToPlayOverlay.js';
 export { ModalFocusManager } from './ModalFocusManager.js';
 export {
   EndingOverlayView,
